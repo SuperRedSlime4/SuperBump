@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SuperBump</title>
+
+  <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f5f7fa;
+      color: #20242b;
+    }
+
+    header {
+      background: white;
+      padding: 17px;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    header h1 {
+      margin: 0;
+      color: #16a36a;
+      font-size: 25px;
+    }
+
+    main {
+      max-width: 850px;
+      margin: auto;
+      padding: 15px;
+    }
+
+    .panel {
+      background: white;
+      padding: 16px;
+      border-radius: 15px;
+      margin-bottom: 15px;
+      box-shadow: 0 2px 9px #0000000c;
+    }
+
+    h2 { margin-top: 0; font-size: 19px; }
+
+    input, button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 9px;
+      font-size: 15px;
+      margin: 5px 0;
+    }
+
+    input {
+      border: 1px solid #d5dbe2;
+      background: white;
+    }
+
+    button {
+      border: 0;
+      background: #16a36a;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button.secondary { background: #303943; }
+    button.light { background: #e9f7f0; color: #16784f; }
+    button:disabled { opacity: .5; }
+
+    #map {
+      height: 380px;
+      border-radius: 13px;
+      overflow: hidden;
+      background: #e5e5e5;
+    }
+
+    .hidden { display: none; }
+
+    .room {
+      border: 1px solid #e5e7eb;
+      padding: 12px;
+      border-radius: 10px;
+      margin-top: 8px;
+    }
+
+    .muted { color: #68717d; font-size: 13px; }
+    .status { font-size: 13px; color: #168653; }
+    .person {
+      padding: 9px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .code {
+      font-size: 23px;
+      font-weight: bold;
+      letter-spacing: 4px;
+      color: #16a36a;
+    }
+
+    footer {
+      text-align: center;
+      color: #87909a;
+      font-size: 12px;
+      padding: 20px;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <h1>🟢 SuperBump</h1>
+  <span id="connection" class="status">Connessione...</span>
+</header>
+
+<main>
+
+  <section id="home">
+
+    <div class="panel">
+      <h2>👤 Il tuo profilo</h2>
+      <input id="nickname" maxlength="20"
+        placeholder="Inserisci il tuo nickname">
+      <p class="muted">
+        La posizione viene condivisa solo quando entri in una stanza
+        e autorizzi il GPS.
+      </p>
+    </div>
+
+    <div class="panel">
+      <h2>➕ Crea una stanza</h2>
+      <input id="roomName" maxlength="30"
+        placeholder="Nome della stanza">
+      <button onclick="createRoom()">Crea stanza</button>
+    </div>
+
+    <div class="panel">
+      <h2>🔑 Entra con un codice</h2>
+      <input id="roomCode" maxlength="6"
+        placeholder="Codice stanza">
+      <button onclick="joinByCode()">Entra nella stanza</button>
+    </div>
+
+    <div class="panel">
+      <h2>🌍 Stanze pubbliche</h2>
+      <button class="light" onclick="loadRooms()">Aggiorna elenco</button>
+      <div id="roomList" class="muted">Caricamento stanze...</div>
+    </div>
+
+  </section>
+
+  <section id="roomScreen" class="hidden">
+
+    <div class="panel">
+      <button class="secondary" onclick="leaveRoom()">← Esci dalla stanza</button>
+      <h2 id="currentRoomName">Stanza</h2>
+      <div>Codice: <span id="currentCode" class="code"></span></div>
+      <p class="muted">
+        Condividi il codice soltanto con persone di cui ti fidi.
+      </p>
+      <p id="gpsStatus" class="status">GPS non attivo</p>
+      <button onclick="startGPS()">📍 Attiva condivisione GPS</button>
+      <button class="light" onclick="refreshRoom()">Aggiorna partecipanti</button>
+    </div>
+
+    <div class="panel">
+      <h2>🗺️ Mappa</h2>
+      <p class="muted">
+        Seleziona un punto sulla mappa per impostare partenza e arrivo.
+      </p>
+      <button class="light" onclick="setMapMode('start')">
+        📍 Seleziona partenza
+      </button>
+      <button class="light" onclick="setMapMode('end')">
+        🏁 Seleziona arrivo
+      </button>
+      <div id="map"></div>
+      <p id="mapMessage" class="muted">Mappa pronta.</p>
+    </div>
+
+    <div class="panel">
+      <h2>🏁 Gara</h2>
+      <button onclick="calculateRoute()">Calcola percorso stradale</button>
+      <p id="raceInfo" class="muted">Nessun percorso impostato.</p>
+      <div id="ranking"></div>
+    </div>
+
+    <div class="panel">
+      <h2>👥 Partecipanti</h2>
+      <div id="members"></div>
+    </div>
+
+  </section>
+
+</main>
+
+<footer>
+  SuperBump · OpenStreetMap · Supabase
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+"use strict";
+
+/* CONFIGURAZIONE SUPABASE */
+
+const SUPABASE_URL =
+  "https://tbyvbhfavdshlogqruay.supabase.co";
+
+const SUPABASE_KEY =
+  "sb_publishable_XIVTLnI6itqOFJP3DO87SQ_ycvzD9b1";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+/* STATO DELL'APP */
+
+let userId = null;
+let currentRoom = null;
+let currentRoomData = null;
+let map = null;
+let gpsWatcher = null;
+let realtimeChannel = null;
+
+let markers = {};
+let routeLine = null;
+let startMarker = null;
+let endMarker = null;
+
+let startPoint = null;
+let endPoint = null;
+let currentRoute = null;
+let mapMode = null;
+let lastPositionSent = 0;
+
+/* ELEMENTI */
+
+const $ = id => document.getElementById(id);
+
+function message(text) {
+  $("mapMessage").textContent = text;
+}
+
+function setConnection(text) {
+  $("connection").textContent = text;
+}
+
+function getNickname() {
+  return $("nickname").value.trim().slice(0, 20) || "Utente";
+}
+
+/* AVVIO */
+
+async function init() {
+  try {
+    const { data, error } = await db.auth.getSession();
+    if (error) throw error;
+
+    if (data.session) {
+      userId = data.session.user.id;
+    } else {
+      const result = await db.auth.signInAnonymously();
+      if (result.error) throw result.error;
+      userId = result.data.user.id;
+    }
+
+    setConnection("Connesso");
+    await loadRooms();
+
+  } catch (error) {
+    console.error(error);
+    setConnection("Errore di connessione");
+    alert("Impossibile collegarsi a Supabase: " + error.message);
+  }
+}
+
+/* CREAZIONE CODICE STANZA */
+
+function makeCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+
+  for (let i = 0; i < 6; i++) {
+    code += chars[Math.floor(Math.random() * chars.length)];
+  }
+
+  return code;
+}
+
+/* CREA STANZA */
+
+async function createRoom() {
+  if (!userId) return alert("Connessione non pronta.");
+
+  const name = $("roomName").value.trim() || "Nuova stanza";
+  const code = makeCode();
+
+  try {
+    const { data: room, error } = await db
+      .from("rooms")
+      .insert({
+        code,
+        name,
+        is_public: true,
+        owner_id: userId
+      })
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    const { error: memberError } = await db
+      .from("members")
+      .insert({
+        room_id: room.id,
+        user_id: userId,
+        nickname: getNickname()
+      });
+
+    if (memberError) throw memberError;
+
+    await enterRoom(room);
+
+  } catch (error) {
+    console.error(error);
+    alert("Errore durante la creazione: " + error.message);
+  }
+}
+
+/* ELENCO STANZE */
+
+async function loadRooms() {
+  const list = $("roomList");
+  list.textContent = "Caricamento...";
+
+  try {
+    const { data, error } = await db
+      .from("rooms")
+      .select("id, code, name, created_at")
+      .eq("is_public", true)
+      .order("created_at", { ascending: false })
+      .limit(30);
+
+    if (error) throw error;
+
+    list.innerHTML = "";
+
+    if (!data || data.length === 0) {
+      list.textContent = "Nessuna stanza disponibile.";
+      return;
+    }
+
+    data.forEach(room => {
+      const div = document.createElement("div");
+      div.className = "room";
+
+      const title = document.createElement("strong");
+      title.textContent = room.name;
+
+      const code = document.createElement("div");
+      code.className = "muted";
+      code.textContent = "Codice: " + room.code;
+
+      const button = document.createElement("button");
+      button.textContent = "Entra";
+      button.onclick = () => joinRoom(room.id);
+
+      div.append(title, code, button);
+      list.appendChild(div);
+    });
+
+  } catch (error) {
+    console.error(error);
+    list.textContent = "Errore: " + error.message;
+  }
+}
+
+/* ENTRA CON CODICE */
+
+async function joinByCode() {
+  const code = $("roomCode").value.trim().toUpperCase();
+
+  if (!code) return alert("Inserisci un codice.");
+
+  try {
+    const { data: room, error } = await db
+      .from("rooms")
+      .select("*")
+      .eq("code", code)
+      .eq("is_public", true)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!room) return alert("Stanza non trovata.");
+
+    await joinRoom(room.id);
+
+  } catch (error) {
+    alert("Errore: " + error.message);
+  }
+}
+
+/* ENTRA IN UNA STANZA */
+
+async function joinRoom(roomId) {
+  try {
+    const { data: room, error } = await db
+      .from("rooms")
+      .select("*")
+      .eq("id", roomId)
+      .single();
+
+    if (error) throw error;
+
+    const { error: memberError } = await db
+      .from("members")
+      .upsert({
+        room_id: room.id,
+        user_id: userId,
+        nickname: getNickname()
+      }, {
+        onConflict: "room_id,user_id"
+      });
+
+    if (memberError) throw memberError;
+
+    await enterRoom(room);
+
+  } catch (error) {
+    alert("Impossibile entrare: " + error.message);
+  }
+}
+
+/* APERTURA STANZA */
+
+async function enterRoom(room) {
+  currentRoom = room.id;
+  currentRoomData = room;
+
+  $("home").classList.add("hidden");
+  $("roomScreen").classList.remove("hidden");
+
+  $("currentRoomName").textContent = room.name;
+  $("currentCode").textContent = room.code;
+
+  startPoint = null;
+  endPoint = null;
+  currentRoute = null;
+
+  initializeMap();
+  await refreshRoom();
+  subscribeRealtime();
+}
+
+/* MAPPA */
+
+function initializeMap() {
+  if (map) {
+    map.remove();
+    map = null;
+  }
+
+  markers = {};
+  routeLine = null;
+  startMarker = null;
+  endMarker = null;
+
+  map = L.map("map").setView([45.4064, 11.8768], 13);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19
+  }).addTo(map);
+
+  map.on("click", async event => {
+    if (!mapMode) return;
+
+    const point = {
+      lat: event.latlng.lat,
+      lng: event.latlng.lng
+    };
+
+    if (mapMode === "start") {
+      startPoint = point;
+
+      if (startMarker) map.removeLayer(startMarker);
+
+      startMarker = L.marker([point.lat, point.lng])
+        .addTo(map)
+        .bindPopup("Partenza")
+        .openPopup();
+
+      message("Partenza selezionata.");
+
+    } else if (mapMode === "end") {
+      endPoint = point;
+
+      if (endMarker) map.removeLayer(endMarker);
+
+      endMarker = L.marker([point.lat, point.lng])
+        .addTo(map)
+        .bindPopup("Arrivo")
+        .openPopup();
+
+      message("Arrivo selezionato.");
+    }
+
+    mapMode = null;
+  });
+}
+
+function setMapMode(mode) {
+  mapMode = mode;
+  message(
+    mode === "start"
+      ? "Tocca la mappa per scegliere la partenza."
+      : "Tocca la mappa per scegliere l'arrivo."
+  );
+}
+
+/* GPS */
+
+function startGPS() {
+  if (!navigator.geolocation) {
+    return alert("Questo dispositivo non supporta la geolocalizzazione.");
+  }
+
+  if (!currentRoom) return;
+
+  if (gpsWatcher !== null) {
+    navigator.geolocation.clearWatch(gpsWatcher);
+  }
+
+  $("gpsStatus").textContent = "Richiesta autorizzazione GPS...";
+
+  gpsWatcher = navigator.geolocation.watchPosition(
+    async position => {
+      const coords = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy: position.coords.accuracy
+      };
+
+      $("gpsStatus").textContent =
+        "GPS attivo · precisione circa " +
+        Math.round(coords.accuracy) + " m";
+
+      if (map && !markers[userId]) {
+        map.setView([coords.lat, coords.lng], 16);
+      }
+
+      updateMarker(userId, getNickname(), coords.lat, coords.lng);
+
+      const now = Date.now();
+
+      if (now - lastPositionSent < 5000) return;
+      lastPositionSent = now;
+
+      try {
+        const { error } = await db
+          .from("positions")
+          .upsert({
+            room_id: currentRoom,
+            user_id: userId,
+            lat: coords.lat,
+            lng: coords.lng,
+            accuracy: coords.accuracy,
+            updated_at: new Date().toISOString()
+          }, {
+            onConflict: "room_id,user_id"
+          });
+
+        if (error) console.error("Errore GPS:", error);
+
+      } catch (error) {
+        console.error(error);
+      }
+
+    },
+
+    error => {
+      $("gpsStatus").textContent = "GPS non disponibile";
+      alert("Errore GPS: " + error.message);
+    },
+
+    {
+      enableHighAccuracy: true,
+      maximumAge: 3000,
+      timeout: 15000
+    }
+  );
+}
+
+/* MARCATORI */
+
+function updateMarker(id, nickname, lat, lng) {
+  if (!map) return;
+
+  if (markers[id]) {
+    markers[id].setLatLng([lat, lng]);
+    markers[id].setPopupContent(nickname);
+  } else {
+    markers[id] = L.marker([lat, lng])
+      .addTo(map)
+      .bindPopup(nickname);
+  }
+}
+
+/* AGGIORNA STANZA */
+
+async function refreshRoom() {
+  if (!currentRoom) return;
+
+  try {
+    const { data: members, error: memberError } = await db
+      .from("members")
+      .select("user_id, nickname")
+      .eq("room_id", currentRoom);
+
+    if (memberError) throw memberError;
+
+    const { data: positions, error: positionError } = await db
+      .from("positions")
+      .select("user_id, lat, lng, accuracy, updated_at")
+      .eq("room_id", currentRoom);
+
+    if (positionError) throw positionError;
+
+    const memberMap = {};
+    (members || []).forEach(member => {
+      memberMap[member.user_id] = member.nickname;
+    });
+
+    $("members").innerHTML = "";
+
+    (members || []).forEach(member => {
+      const div = document.createElement("div");
+      div.className = "person";
+
+      const name = document.createElement("span");
+      name.textContent = member.nickname +
+        (member.user_id === userId ? " (tu)" : "");
+
+      const status = document.createElement("span");
+      status.className = "muted";
+
+      const position = (positions || []).find(
+        p => p.user_id === member.user_id
+      );
+
+      status.textContent = position ? "GPS disponibile" : "GPS non attivo";
+
+      div.append(name, status);
+      $("members").appendChild(div);
+    });
+
+    (positions || []).forEach(position => {
+      const nickname = memberMap[position.user_id] || "Utente";
+
+      updateMarker(
+        position.user_id,
+        nickname,
+        position.lat,
+        position.lng
+      );
+    });
+
+    updateRanking(members || [], positions || []);
+
+  } catch (error) {
+    console.error(error);
+    message("Errore aggiornamento: " + error.message);
+  }
+}
+
+/* AGGIORNAMENTI IN TEMPO REALE */
+
+function subscribeRealtime() {
+  if (realtimeChannel) {
+    db.removeChannel(realtimeChannel);
+  }
+
+  realtimeChannel = db
+    .channel("room-" + currentRoom)
+
+    .on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "positions",
+      filter: "room_id=eq." + currentRoom
+    }, () => {
+      refreshRoom();
+    })
+
+    .on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "members",
+      filter: "room_id=eq." + currentRoom
+    }, () => {
+      refreshRoom();
+    })
+
+    .subscribe();
+}
+
+/* PERCORSO STRADALE OSRM */
+
+async function calculateRoute() {
+  if (!startPoint || !endPoint) {
+    return alert("Seleziona prima partenza e arrivo sulla mappa.");
+  }
+
+  $("raceInfo").textContent = "Calcolo percorso...";
+
+  try {
+    const url =
+      "https://router.project-osrm.org/route/v1/driving/" +
+      startPoint.lng + "," + startPoint.lat + ";" +
+      endPoint.lng + "," + endPoint.lat +
+      "?overview=full&geometries=geojson";
+
+    const response = await fetch(url);
+    const result = await response.json();
+
+    if (!result.routes || !result.routes.length) {
+      throw new Error("Percorso non trovato.");
+    }
+
+    currentRoute = result.routes[0];
+
+    if (routeLine) map.removeLayer(routeLine);
+
+    const coordinates = currentRoute.geometry.coordinates.map(
+      point => [point[1], point[0]]
+    );
+
+    routeLine = L.polyline(coordinates, {
+      color: "#16a36a",
+      weight: 6
+    }).addTo(map);
+
+    map.fitBounds(routeLine.getBounds(), { padding: [25, 25] });
+
+    $("raceInfo").textContent =
+      "Percorso: " +
+      (currentRoute.distance / 1000).toFixed(2) +
+      " km · Durata stradale stimata: " +
+      Math.round(currentRoute.duration / 60) +
+      " minuti.";
+
+    await saveRaceSettings();
+
+    await refreshRoom();
+
+  } catch (error) {
+    console.error(error);
+    $("raceInfo").textContent = "Errore: " + error.message;
+  }
+}
+
+/* SALVA IMPOSTAZIONI GARA */
+
+async function saveRaceSettings() {
+  if (!currentRoute) return;
+
+  const { error } = await db
+    .from("race_settings")
+    .upsert({
+      room_id: currentRoom,
+      start_lat: startPoint.lat,
+      start_lng: startPoint.lng,
+      end_lat: endPoint.lat,
+      end_lng: endPoint.lng,
+      route: currentRoute.geometry,
+      route_length: currentRoute.distance,
+      updated_at: new Date().toISOString()
+    }, {
+      onConflict: "room_id"
+    });
+
+  if (error) {
+    console.error(error);
+    alert("Non è stato possibile salvare la gara: " + error.message);
+  }
+}
+
+/* CLASSIFICA */
+
+function updateRanking(members, positions) {
+  const ranking = [];
+
+  positions.forEach(position => {
+    const progress = calculateProgress(
+      position.lat,
+      position.lng
+    );
+
+    if (progress !== null) {
+      const member = members.find(
+        m => m.user_id === position.user_id
+      );
+
+      ranking.push({
+        nickname: member ? member.nickname : "Utente",
+        progress
+      });
+    }
+  });
+
+  ranking.sort((a, b) => b.progress - a.progress);
+
+  $("ranking").innerHTML = "";
+
+  if (!currentRoute) {
+    $("ranking").textContent =
+      "Imposta un percorso per visualizzare la classifica.";
+    return;
+  }
+
+  ranking.forEach((item, index) => {
+    const div = document.createElement("div");
+    div.className = "person";
+
+    const name = document.createElement("span");
+    name.textContent = (index + 1) + ". " + item.nickname;
+
+    const score = document.createElement("strong");
+    score.textContent = item.progress.toFixed(0) + "%";
+
+    div.append(name, score);
+    $("ranking").appendChild(div);
+  });
+}
+
+/* AVANZAMENTO SUL PERCORSO */
+
+function calculateProgress(lat, lng) {
+  if (!currentRoute || !currentRoute.geometry) return null;
+
+  const points = currentRoute.geometry.coordinates;
+
+  if (points.length < 2) return null;
+
+  let bestIndex = 0;
+  let bestDistance = Infinity;
+
+  points.forEach((point, index) => {
+    const dx = (point[0] - lng) * Math.cos(lat * Math.PI / 180);
+    const dy = point[1] - lat;
+    const distance = dx * dx + dy * dy;
+
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestIndex = index;
+    }
+  });
+
+  let total = 0;
+  let covered = 0;
+
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+
+    const dx = (b[0] - a[0]) * 111320 *
+      Math.cos(lat * Math.PI / 180);
+
+    const dy = (b[1] - a[1]) * 110540;
+    const segment = Math.sqrt(dx * dx + dy * dy);
+
+    total += segment;
+
+    if (i <= bestIndex) covered += segment;
+  }
+
+  if (total === 0) return 0;
+
+  return Math.min(100, Math.max(0, covered / total * 100));
+}
+
+/* ESCI */
+
+async function leaveRoom() {
+  if (!currentRoom) return;
+
+  if (gpsWatcher !== null) {
+    navigator.geolocation.clearWatch(gpsWatcher);
+    gpsWatcher = null;
+  }
+
+  if (realtimeChannel) {
+    await db.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+
+  try {
+    await db
+      .from("positions")
+      .delete()
+      .eq("room_id", currentRoom)
+      .eq("user_id", userId);
+
+    await db
+      .from("members")
+      .delete()
+      .eq("room_id", currentRoom)
+      .eq("user_id", userId);
+
+  } catch (error) {
+    console.error(error);
+  }
+
+  currentRoom = null;
+  currentRoomData = null;
+
+  $("roomScreen").classList.add("hidden");
+  $("home").classList.remove("hidden");
+
+  $("gpsStatus").textContent = "GPS non attivo";
+
+  await loadRooms();
+}
+
+/* AVVIO AUTOMATICO */
+
+init();
+
+</script>
+
+</body>
+</html>
