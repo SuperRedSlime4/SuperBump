@@ -1,2 +1,2 @@
 # SuperBump
-An app for shareown localitation.
+An app for share own localitation.
